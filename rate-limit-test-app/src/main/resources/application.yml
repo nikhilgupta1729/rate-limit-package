@@ -1,0 +1,133 @@
+spring:
+  application:
+    name: rate-limit-test-app
+  
+  redis:
+    host: localhost
+    port: 6379
+    timeout: 2000ms
+
+server:
+  port: 8081
+
+# --------------------------------------------------
+# Rate Limiting Configuration (Matches Document)
+# --------------------------------------------------
+rate-limiting:
+  
+  # Master switch for rate limiting
+  enabled: true
+  
+  # ENFORCE  → Block requests (HTTP 429)
+  # MONITOR  → Only log + publish metrics (no blocking)
+  mode: ENFORCE
+  
+  fail-open: true  # true = allow on error, false = block on error
+  
+  bucket:
+    minimum-ttl-seconds: 60
+  
+  # Local bucket configuration for two-level caching (High Throughput Mode)
+  local-bucket:
+    enabled: false # Enable for high throughput (80-95% requests from memory)
+    sync-interval-ms: 500  # Sync every 500ms for better distributed correctness
+  
+  # Global Default Rate Limit
+  # Applied when no other rule matches.
+  # Acts as a safety net.
+  # Note: Use 'default-rule' or 'defaultRule' in YAML (Spring Boot kebab-case binding)
+  default-rule:
+    capacity: 10
+    refill-rate: "10/min"
+  
+  # Rule Priority (Dynamic & Configurable)
+  # Order in which rules are evaluated.
+  # First match wins.
+  rule-priority:
+    - type: API
+      order: 1
+    - type: CLIENT
+      order: 2
+    - type: USER
+      order: 3
+    - type: IP
+      order: 4
+    - type: DEFAULT
+      order: 5
+  
+  # API-Level Rate Limiting
+  # Applies to ALL callers hitting a specific API.
+  apis:
+    "/api/orders":
+      capacity: 5
+      refillRate: "5/min"
+    
+    "/api/users":
+      capacity: 20
+      refillRate: "20/min"
+  
+  # Client-Level Rate Limiting
+  # Applies to ALL APIs accessed by a client.
+  # Clients can be internal services or partners.
+  # IMPORTANT: Specific clients MUST come BEFORE "all" wildcard
+  clients:
+    "premium-client":
+      capacity: 100
+      refillRate: "100/min"
+    
+    "basic-client":
+      capacity: 10
+      refillRate: "10/min"
+    
+    "all":
+      capacity: 50
+      refillRate: "50/min"
+  
+  # User-Level Rate Limiting
+  # Applied per authenticated user across all APIs.
+  users:
+    "all":
+      capacity: 30
+      refillRate: "30/min"
+    
+    "admin":
+      capacity: 1000
+      refillRate: "1000/min"
+  
+  # IP-Based Rate Limiting
+  # Used when user or client identity is unavailable.
+  ips:
+    "all":
+      capacity: 20
+      refillRate: "20/min"
+    
+    "trusted-ip":
+      address: "127.0.0.1"
+      capacity: 50
+      refillRate: "50/min"
+  
+  # Paths Excluded from Rate Limiting
+  # Typically used for health checks and metrics.
+  skip:
+    paths:
+      - /health
+      - /metrics
+      - /actuator/health
+      - /actuator/metrics
+
+# Actuator Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,info
+  metrics:
+    export:
+      simple:
+        enabled: true
+
+# Logging
+logging:
+  level:
+    com.company.platform.ratelimit: DEBUG
+    com.example.testapp: INFO

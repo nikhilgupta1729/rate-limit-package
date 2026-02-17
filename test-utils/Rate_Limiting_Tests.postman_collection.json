@@ -1,0 +1,331 @@
+{
+  "info": {
+    "name": "Rate Limiting Tests",
+    "description": "Comprehensive test collection for rate limiting package",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8081",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Basic Tests",
+      "item": [
+        {
+          "name": "Health Check (No Rate Limit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/actuator/health",
+              "host": ["{{base_url}}"],
+              "path": ["actuator", "health"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200', function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is UP', function() {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.status).to.eql('UP');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Orders API (5/min limit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/orders",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders"]
+            },
+            "description": "Send this 6 times. First 5 should be 200, 6th should be 429"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 or 429', function() {",
+                  "    pm.expect([200, 429]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "pm.test('Has rate limit headers', function() {",
+                  "    pm.response.to.have.header('X-RateLimit-Limit');",
+                  "    pm.response.to.have.header('X-RateLimit-Remaining');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Users API (20/min limit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/users",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users"]
+            },
+            "description": "Send this 22 times. First 20 should be 200, last 2 should be 429"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Client-Based Tests",
+      "item": [
+        {
+          "name": "Premium Client (100/min)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Id",
+                "value": "premium-client",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "Use Postman Runner with 102 iterations. First 100 should be 200."
+          }
+        },
+        {
+          "name": "Basic Client (10/min)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Id",
+                "value": "basic-client",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "Use Postman Runner with 12 iterations. First 10 should be 200."
+          }
+        },
+        {
+          "name": "Unknown Client (50/min default)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Id",
+                "value": "unknown-xyz-client",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "Use Postman Runner with 52 iterations. First 50 should be 200 (uses 'all' fallback)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. User-Based Tests",
+      "item": [
+        {
+          "name": "Regular User (30/min)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "user123",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "Use Postman Runner with 32 iterations. First 30 should be 200."
+          }
+        },
+        {
+          "name": "Admin User (1000/min)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "admin",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "Use Postman Runner with 50 iterations. All should be 200."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Priority Tests",
+      "item": [
+        {
+          "name": "API Priority > CLIENT",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Client-Id",
+                "value": "premium-client",
+                "type": "text",
+                "description": "Has 100/min limit"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/orders",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders"]
+            },
+            "description": "CRITICAL TEST: /api/orders has 5/min limit, premium-client has 100/min limit. API rule should win - only 5 requests allowed!"
+          }
+        },
+        {
+          "name": "IP-Based (20/min)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Forwarded-For",
+                "value": "192.168.1.100",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "Use Postman Runner with 22 iterations. First 20 should be 200."
+          }
+        },
+        {
+          "name": "Different IP (Separate Bucket)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Forwarded-For",
+                "value": "192.168.1.200",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/hello",
+              "host": ["{{base_url}}"],
+              "path": ["api", "hello"]
+            },
+            "description": "After exhausting 192.168.1.100, this IP should have fresh bucket (20 requests)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Metrics",
+      "item": [
+        {
+          "name": "Get Allowed Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/actuator/metrics/rate_limit.allowed",
+              "host": ["{{base_url}}"],
+              "path": ["actuator", "metrics", "rate_limit.allowed"]
+            }
+          }
+        },
+        {
+          "name": "Get Blocked Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/actuator/metrics/rate_limit.blocked",
+              "host": ["{{base_url}}"],
+              "path": ["actuator", "metrics", "rate_limit.blocked"]
+            }
+          }
+        },
+        {
+          "name": "Get All Metrics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/actuator/metrics",
+              "host": ["{{base_url}}"],
+              "path": ["actuator", "metrics"]
+            },
+            "description": "List all available metrics. Look for rate_limit.* metrics."
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. POST Method Test",
+      "item": [
+        {
+          "name": "POST Create Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"item\": \"test-product\",\n  \"quantity\": 1\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/orders",
+              "host": ["{{base_url}}"],
+              "path": ["api", "orders"]
+            },
+            "description": "POST has separate rate limit bucket from GET"
+          }
+        }
+      ]
+    }
+  ]
+}
